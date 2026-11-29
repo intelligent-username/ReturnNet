@@ -16,6 +16,17 @@ from .common import extract_features, get_feature_columns, load_parquet_as_dataf
 from .config import ASSET_CONFIG
 
 
+def _regularize_time_index(df: pd.DataFrame, freq: str) -> pd.DataFrame:
+    if not isinstance(df.index, pd.DatetimeIndex) or df.index.hasnans:
+        raise ValueError("GluonTS data requires valid datetime timestamps")
+    if not df.index.is_unique:
+        raise ValueError("GluonTS timestamps must be unique within each series")
+    if not df.index.equals(df.index.floor(freq)):
+        raise ValueError(f"GluonTS timestamps must align to the {freq} grid")
+    # Preserve missing/closed intervals as unobserved targets, not compressed time.
+    return df.sort_index().asfreq(freq)
+
+
 def load_gluonts_dataset(
     asset_type: str,
     prediction_length: int = 24,
@@ -24,8 +35,8 @@ def load_gluonts_dataset(
     """
     Load parquet data and convert to GluonTS ListDataset format.
     
-    Returns train and test datasets where test includes the full series
-    and train has the last prediction_length steps removed.
+    Returns train and test datasets on a regular calendar grid, preserving
+    gaps as NaN targets. Train excludes the final prediction_length grid steps.
     
     :param asset_type: Asset type to load
     :param prediction_length: Forecast horizon (also determines test hold-out)
@@ -43,7 +54,7 @@ def load_gluonts_dataset(
     
     df = load_parquet_as_dataframe(asset_type)
     
-    # Drop NaN in target
+    # Trim unobserved edges; internal missing targets are restored by reindexing.
     df = df.dropna(subset=[target_col])
     
     # Feature columns
@@ -57,7 +68,7 @@ def load_gluonts_dataset(
         # Multiple time series
         series_list = []
         for item_id, group in df.groupby(item_id_col):
-            group = group.sort_index()
+            group = _regularize_time_index(group, freq)
             target = group[target_col].values
             start = group.index[0]
             
@@ -73,7 +84,7 @@ def load_gluonts_dataset(
             series_list.append(entry)
     else:
         # Single time series
-        df = df.sort_index()
+        df = _regularize_time_index(df, freq)
         target = df[target_col].values
         start = df.index[0]
         

@@ -24,7 +24,7 @@ from gluonts.torch.model.deepar import DeepAREstimator
 
 def create_deepar_estimator(
     prediction_length: int,
-    freq: str = "1H",
+    freq: str = "30min",
     context_length: int | None = None,
     num_layers: int = DEEPAR_NUM_LAYERS,
     hidden_size: int = DEEPAR_HIDDEN_SIZE,
@@ -91,9 +91,8 @@ def create_deepar_estimator(
         num_parallel_samples=num_parallel_samples,
         distr_output=StudentTOutput(),
         scaling=True,
-        # Enable features
-        use_feat_dynamic_real=True,
-        use_feat_static_cat=True, 
-        cardinality=[1], # Placeholder if we used static cat, but we use dynamic
+        # Keep external features disabled until forecast-time availability is fixed.
+        num_feat_dynamic_real=0,
+        num_feat_static_cat=0,
         trainer_kwargs=trainer_kwargs,
     )

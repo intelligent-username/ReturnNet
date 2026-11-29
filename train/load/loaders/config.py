@@ -1,9 +1,9 @@
 """Asset-specific configurations for data loading."""
 
-# Asset-specific configurations
+# Collected bars are 30-minute observations for every asset class.
 ASSET_CONFIG = {
     "crypto": {
-        "freq": "1h",
+        "freq": "30min",
         "target_col": "log_return",
         "item_id_col": "symbol",
         # Only the target is unknown. Engineered covariates are known reals.
@@ -26,7 +26,7 @@ ASSET_CONFIG = {
         ],
     },
     "equities": {
-        "freq": "1D",
+        "freq": "30min",
         "target_col": "log_return",
         "item_id_col": "ticker",
         "unknown_reals": [],
@@ -48,7 +48,7 @@ ASSET_CONFIG = {
         ],
     },
     "forex": {
-        "freq": "1h",
+        "freq": "30min",
         "target_col": "log_return",
         "item_id_col": "symbol",
         "unknown_reals": [],
@@ -66,7 +66,7 @@ ASSET_CONFIG = {
         ],
     },
     "comm": {
-        "freq": "1D",
+        "freq": "30min",
         "target_col": "log_return",
         "item_id_col": "symbol",
         "unknown_reals": [],
