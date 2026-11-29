@@ -225,23 +225,14 @@ def train(
         torch.cuda.synchronize()
         print(f"  GPU Memory: {torch.cuda.get_device_properties(0).total_memory / 1e9:.1f} GB")
     
-    num_workers = min(6, os.cpu_count() or 4)
-    
     print(f"\nStarting training ({epochs} epochs, {num_batches_per_epoch} batches/epoch)...")
-    print(f"  DataLoader workers: {num_workers}")
-    print("  Prefetch factor: 2\n")
+    print("  Using GluonTS' iterable training loader\n")
     train_start = time.time()
     predictor = None
     
     try:
-        # Linux: use multiple workers with prefetching for parallel data loading
-        predictor = estimator.train(
-            train_ds,
-            num_workers=num_workers,
-            prefetch_factor=2,
-            persistent_workers=True,
-            pin_memory=True,
-        )
+        # GluonTS 0.16.2 does not forward DataLoader kwargs from train().
+        predictor = estimator.train(train_ds)
         
     except KeyboardInterrupt:
         print("\n\nTraining interrupted. No model saved.")
@@ -266,8 +257,8 @@ def train(
     evaluator = Evaluator(quantiles=[0.025, 0.5, 0.975])
     agg_metrics, _ = evaluator(list(ts_it), list(forecast_it))
     
-    print(f"\n  CRPS: {agg_metrics.get('CRPS', 'N/A'):.6f}")
-    print(f"  RMSE: {agg_metrics.get('RMSE', 'N/A'):.6f}")
+    print(f"\n  Mean weighted quantile loss: {agg_metrics['mean_wQuantileLoss']:.6f}")
+    print(f"  RMSE: {agg_metrics['RMSE']:.6f}")
     
     # Save
     save_predictor(predictor, str(final_model_dir))

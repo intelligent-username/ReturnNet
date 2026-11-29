@@ -19,6 +19,11 @@ from .config import ASSET_CONFIG
 def _regularize_time_index(df: pd.DataFrame, freq: str) -> pd.DataFrame:
     if not isinstance(df.index, pd.DatetimeIndex) or df.index.hasnans:
         raise ValueError("GluonTS data requires valid datetime timestamps")
+    # Periods cannot retain timezones. Convert aware timestamps before dropping
+    # the zone so DST transitions do not duplicate or compress calendar steps.
+    if df.index.tz is not None:
+        df = df.copy()
+        df.index = df.index.tz_convert("UTC").tz_localize(None)
     if not df.index.is_unique:
         raise ValueError("GluonTS timestamps must be unique within each series")
     if not df.index.equals(df.index.floor(freq)):
@@ -47,6 +52,8 @@ def load_gluonts_dataset(
     config = ASSET_CONFIG.get(asset_type)
     if config is None:
         raise ValueError(f"Unknown asset type: {asset_type}")
+    if prediction_length <= 0:
+        raise ValueError("prediction_length must be positive")
     
     freq = config["freq"]
     target_col = config["target_col"]
@@ -54,8 +61,8 @@ def load_gluonts_dataset(
     
     df = load_parquet_as_dataframe(asset_type)
     
-    # Trim unobserved edges; internal missing targets are restored by reindexing.
-    df = df.dropna(subset=[target_col])
+    # Keep missing targets, including edges, on their actual timestamps.
+    # Validate before any filtering so invalid rows cannot disappear silently.
     
     # Feature columns
     unknown_reals, known_reals, known_categoricals = get_feature_columns(config, df)
@@ -69,6 +76,8 @@ def load_gluonts_dataset(
         series_list = []
         for item_id, group in df.groupby(item_id_col):
             group = _regularize_time_index(group, freq)
+            if group.empty or not group[target_col].notna().any():
+                continue
             target = group[target_col].values
             start = group.index[0]
             
@@ -85,6 +94,8 @@ def load_gluonts_dataset(
     else:
         # Single time series
         df = _regularize_time_index(df, freq)
+        if df.empty or not df[target_col].notna().any():
+            return ListDataset([], freq=freq), ListDataset([], freq=freq)
         target = df[target_col].values
         start = df.index[0]
         

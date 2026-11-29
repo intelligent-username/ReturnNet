@@ -14,6 +14,7 @@ import warnings
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import torch
 
 # Suppress noisy warnings
@@ -38,6 +39,7 @@ from gluonts.evaluation import Evaluator, make_evaluation_predictions
 
 from train.definitions.tft_pf import TFTPFPredictor
 from train.load.loader import (
+    get_asset_freq,
     load_gluonts_dataset,
     load_pf_dataset,
 )
@@ -61,6 +63,15 @@ def evaluate_gluonts_model(
     
     print(f"Loading model from: {model_dir}")
     predictor = load_predictor(str(model_dir))
+    if prediction_length != predictor.prediction_length:
+        raise ValueError("Evaluation horizon must match the saved predictor")
+    if model_type == "deepar":
+        saved_freq = predictor.prediction_net.hparams["model_kwargs"]["freq"]
+        if pd.tseries.frequencies.to_offset(saved_freq) != pd.tseries.frequencies.to_offset(get_asset_freq(asset)):
+            raise ValueError(
+                f"Saved DeepAR frequency {saved_freq} does not match the dataset; "
+                "retrain the model on the corrected calendar grid"
+            )
     
     print("Loading test dataset...")
     _, test_ds = load_gluonts_dataset(
@@ -83,12 +94,14 @@ def evaluate_gluonts_model(
     total_predictions = 0
     
     for forecast, actual in zip(forecasts, actuals):
-        # Get the forecast period from actual
-        actual_values = actual[-prediction_length:].values
+        # Align by the forecast's calendar, not by an assumed row count.
+        actual_values = actual.reindex(forecast.index).to_numpy().reshape(-1)
         predicted_values = forecast.mean
         
         # Compare directions (positive = up, negative = down)
         for pred, act in zip(predicted_values, actual_values):
+            if not (np.isfinite(pred) and np.isfinite(act)):
+                continue
             pred_dir = 1 if pred > 0 else -1
             act_dir = 1 if act > 0 else -1
             if pred_dir == act_dir:
@@ -105,7 +118,7 @@ def evaluate_gluonts_model(
         "directional_accuracy": directional_accuracy,
         "total_predictions": total_predictions,
         "correct_predictions": correct_directions,
-        "crps": agg_metrics.get("CRPS", None),
+        "mean_wQuantileLoss": agg_metrics["mean_wQuantileLoss"],
         "rmse": agg_metrics.get("RMSE", None),
         "mase": agg_metrics.get("MASE", None),
     }
@@ -229,8 +242,8 @@ def evaluate(
     
     if metrics.get("rmse") is not None:
         print(f"\n  RMSE: {metrics['rmse']:.6f}")
-    if metrics.get("crps") is not None:
-        print(f"  CRPS: {metrics['crps']:.6f}")
+    if metrics.get("mean_wQuantileLoss") is not None:
+        print(f"  Mean weighted quantile loss: {metrics['mean_wQuantileLoss']:.6f}")
     if metrics.get("mase") is not None:
         print(f"  MASE: {metrics['mase']:.6f}")
     

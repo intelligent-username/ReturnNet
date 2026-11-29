@@ -23,7 +23,7 @@ from gluonts.torch.model.tft import TemporalFusionTransformerEstimator
 
 def create_tft_estimator(
     prediction_length: int,
-    freq: str = "1H",
+    freq: str = "30min",
     context_length: int | None = None,
     num_heads: int = TFT_NUM_HEADS,
     hidden_dim: int = TFT_HIDDEN_DIM,
@@ -82,7 +82,6 @@ def create_tft_estimator(
         "log_every_n_steps": 10,
         "limit_train_batches": num_batches_per_epoch,
         "default_root_dir": checkpoint_root,
-        "val_check_interval": 77,
     }
     
     return TemporalFusionTransformerEstimator(
